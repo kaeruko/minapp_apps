@@ -23,7 +23,8 @@ function bounds(im){const c=document.createElement("canvas");c.width=im.naturalW
 function rect(){return {x:+$("x").value,y:+$("y").value,w:origin.w*+$("w").value/100,h:origin.h*+$("h").value/100};}
 function drawLayer(g){const r=rect();g.drawImage(garment,origin.x,origin.y,origin.w,origin.h,r.x,r.y,r.w,r.h);}
 function draw(){if(!ready)return;ctx.clearRect(0,0,view.width,view.height);ctx.drawImage(base,0,0);if($("skirt").checked)ctx.drawImage(bottom,0,0,view.width,bottom.naturalHeight*view.width/bottom.naturalWidth);drawLayer(ctx);for(const k of ["x","y","w","h"])$("o"+k).value=$(k).value;}
-function reset(){for(const k of ["x","y"])$(k).value=origin[k];$("w").value=$("h").value=100;draw();}
+const DEFAULT_ALIGNMENT = Object.freeze({x:16,y:205,w:100,h:100});
+function reset(){for(const k of ["x","y","w","h"])$(k).value=DEFAULT_ALIGNMENT[k];draw();}
 async function selectAsset(){ready=false;$("save").disabled=true;$("reset").disabled=true;$("asset").disabled=true;try{garment=await load("prepared_tops/"+$("asset").value);if(garment.naturalWidth!==view.width||garment.naturalHeight!==view.height)throw Error("素材と素体のキャンバスサイズが異なります");origin=bounds(garment);ready=true;reset();$("save").disabled=false;$("reset").disabled=false;$("status").textContent="服をドラッグ、またはスライダーで調整してください。";}finally{$("asset").disabled=false;}}
 for(let n=2;n<=10;n++){const o=document.createElement("option");o.value=o.textContent="top_"+String(n).padStart(3,"0")+".png";$("asset").append(o);}
 $("asset").onchange=()=>selectAsset().catch(fail);
