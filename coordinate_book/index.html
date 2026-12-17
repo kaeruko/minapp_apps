@@ -116,6 +116,11 @@
       height: 315px;
       transform: translateX(-50%);
     }
+    .avatar { top: 0; width: min(100%, 250px); height: 100%; }
+    .avatar img[hidden] { display:none; }
+    .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .item img { display:block; width:100%; height:70px; object-fit:contain; }
+    .entry-preview img { width:100%; height:100%; object-fit:contain; }
     .head {
       position: absolute;
       left: 78px;
@@ -488,19 +493,9 @@
     <section class="panel stage" aria-label="コーディネートプレビュー">
       <div class="hanger" aria-hidden="true"></div>
       <div class="avatar" aria-hidden="true">
-        <div class="hair"></div>
-        <div class="head"></div>
-        <div class="neck"></div>
-        <div class="arm left"></div>
-        <div class="arm right"></div>
-        <div class="leg left"></div>
-        <div class="leg right"></div>
-        <div id="top-piece" class="top-piece"></div>
-        <div id="bottom-piece" class="bottom-piece"></div>
-        <div id="outer-piece" class="outer-piece"></div>
-        <div id="shoe-left" class="shoe left"></div>
-        <div id="shoe-right" class="shoe right"></div>
-        <div id="bag-piece" class="bag-piece"></div>
+        <img src="coordinate_model.png" alt="">
+        <img src="bottom_001.png" alt="">
+        <img id="top-piece" src="top_001.png" alt="">
       </div>
       <div id="look-caption" class="look-caption"></div>
     </section>
@@ -541,6 +536,7 @@
     const SAVE_KEY = 'coordinate_book_state_v1';
     const STATE_VERSION = 1;
     const CATEGORIES = ['top', 'bottom', 'outer', 'shoes', 'bag'];
+    const ACTIVE_CATEGORIES = ['top', 'bottom'];
     const CATEGORY_LABELS = {
       top: 'トップス',
       bottom: 'ボトムス',
@@ -581,6 +577,13 @@
       ],
     };
 
+    WARDROBE.top.push(...Array.from({length:10}, (_,i) => {
+      const id = 'top_' + String(i+1).padStart(3,'0');
+      return {id, label:'トップス '+(i+1), image:id+'.png'};
+    }));
+    WARDROBE.bottom.push({id:'bottom_001',label:'ピンクチェックスカート',image:'bottom_001.png'});
+    function activeItems(category) { return WARDROBE[category].filter(item => item.image); }
+
     const tabs = document.getElementById('tabs');
     const items = document.getElementById('items');
     const memo = document.getElementById('memo');
@@ -591,11 +594,6 @@
     const entryCount = document.getElementById('entry-count');
     const lookCaption = document.getElementById('look-caption');
     const topPiece = document.getElementById('top-piece');
-    const bottomPiece = document.getElementById('bottom-piece');
-    const outerPiece = document.getElementById('outer-piece');
-    const shoeLeft = document.getElementById('shoe-left');
-    const shoeRight = document.getElementById('shoe-right');
-    const bagPiece = document.getElementById('bag-piece');
 
     let state = null;
     let selectedCategory = 'top';
@@ -629,11 +627,11 @@
       return {
         version: STATE_VERSION,
         current: {
-          top: 'cream-knit',
-          bottom: 'denim-skirt',
-          outer: 'ivory-cardigan',
+          top: 'top_001',
+          bottom: 'bottom_001',
+          outer: 'none',
           shoes: 'brown-loafer',
-          bag: 'brown-mini',
+          bag: 'none',
         },
         draftNote: '',
         entries: [],
@@ -735,7 +733,7 @@
 
     function renderTabs() {
       tabs.replaceChildren();
-      for (const category of CATEGORIES) {
+      for (const category of ACTIVE_CATEGORIES) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'tab' + (category === selectedCategory ? ' active' : '');
@@ -749,7 +747,7 @@
 
     function renderItems() {
       items.replaceChildren();
-      for (const item of WARDROBE[selectedCategory]) {
+      for (const item of activeItems(selectedCategory)) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'item' + (state.current[selectedCategory] === item.id ? ' selected' : '');
@@ -763,7 +761,10 @@
 
         const label = document.createElement('span');
         label.textContent = item.label;
-        button.append(swatch, label);
+        const image = document.createElement('img');
+        image.src = item.image;
+        image.alt = '';
+        button.append(image, label);
         items.appendChild(button);
       }
     }
@@ -771,30 +772,11 @@
     function renderLook() {
       const top = wardrobeItem('top', state.current.top);
       const bottom = wardrobeItem('bottom', state.current.bottom);
-      const outer = wardrobeItem('outer', state.current.outer);
-      const shoes = wardrobeItem('shoes', state.current.shoes);
-      const bag = wardrobeItem('bag', state.current.bag);
-
-      topPiece.className = 'top-piece' + (top.shape ? ' ' + top.shape : '');
-      topPiece.style.background = top.color;
-
-      bottomPiece.className = 'bottom-piece ' + bottom.shape;
-      bottomPiece.style.background = bottom.color;
-      bottomPiece.style.setProperty('--bottom-color', bottom.color);
-
-      outerPiece.className = 'outer-piece' + (outer.shape === 'none' ? ' none' : '');
-      outerPiece.style.borderColor = outer.shape === 'none' ? 'transparent' : outer.color;
-      outerPiece.style.setProperty('--outer-color', outer.color);
-
-      shoeLeft.style.background = shoes.color;
-      shoeRight.style.background = shoes.color;
-
-      bagPiece.className = 'bag-piece' + (bag.shape === 'none' ? ' none' : '');
-      bagPiece.style.background = bag.color;
-      bagPiece.style.borderColor = bag.shape === 'none' ? 'transparent' : bag.color;
-      bagPiece.style.setProperty('--bag-color', bag.color);
-
-      lookCaption.textContent = top.label + ' × ' + bottom.label + ' × ' + shoes.label;
+      if (top.image) { topPiece.src = top.image; topPiece.hidden = false; }
+      else { topPiece.hidden = true; }
+      lookCaption.textContent = top.label + ' × ' + bottom.label;
+      if (!top.image || !bottom.image) lookCaption.textContent += '（旧素材：未表示）';
+      document.querySelector('.avatar img:nth-child(2)').hidden = !bottom.image;
     }
 
     function renderEntries() {
@@ -819,8 +801,9 @@
         preview.className = 'entry-preview';
         for (const category of ['top', 'bottom', 'shoes', 'bag']) {
           const swatch = document.createElement('span');
-          swatch.style.background = wardrobeItem(category, entry.look[category]).color;
-          preview.appendChild(swatch);
+          const item = wardrobeItem(category, entry.look[category]);
+          if (item.image) { const img = document.createElement('img'); img.src = item.image; img.alt = item.label; preview.appendChild(img); }
+          else { swatch.style.background = item.color; preview.appendChild(swatch); }
         }
 
         const text = document.createElement('div');
@@ -907,8 +890,8 @@
 
     shuffleButton.addEventListener('click', () => {
       withAction(async () => {
-        for (const category of CATEGORIES) {
-          const choices = WARDROBE[category];
+        for (const category of ACTIVE_CATEGORIES) {
+          const choices = activeItems(category);
           if (!Array.isArray(choices) || choices.length === 0) {
             throw new Error('Wardrobe category is empty: ' + category);
           }
