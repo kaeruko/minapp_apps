@@ -27,6 +27,21 @@ class PublisherTests(unittest.TestCase):
         registry = publisher.parse_registry()
         self.assertIn("drink_budget", registry)
         self.assertIn("chinese_food_memo", registry)
+        self.assertIn("lunch_roulette", registry)
+        self.assertIn("allowance_manager", registry)
+        allowance = publisher.build_zip("allowance_manager", registry["allowance_manager"]["files"])
+        with zipfile.ZipFile(io.BytesIO(allowance)) as archive:
+            self.assertEqual(set(archive.namelist()), set(registry["allowance_manager"]["files"]))
+            self.assertNotIn("test_ledger.js", archive.namelist())
+            self.assertIn("ledger.js", archive.namelist())
+        self.assertEqual(allowance, publisher.build_zip("allowance_manager", registry["allowance_manager"]["files"]))
+        lunch = publisher.build_zip("lunch_roulette", registry["lunch_roulette"]["files"])
+        self.assertEqual(lunch, publisher.build_zip("lunch_roulette", registry["lunch_roulette"]["files"]))
+        with zipfile.ZipFile(io.BytesIO(lunch)) as archive:
+            self.assertEqual(set(archive.namelist()), set(registry["lunch_roulette"]["files"]))
+            self.assertIn("assets/roulette_frame.png", archive.namelist())
+            self.assertIn("assets/food_ramen.png", archive.namelist())
+            self.assertNotIn("test_roulette.js", archive.namelist())
         content = publisher.build_zip("drink_budget", registry["drink_budget"]["files"])
         chinese = publisher.build_zip("chinese_food_memo", registry["chinese_food_memo"]["files"])
         with zipfile.ZipFile(io.BytesIO(chinese)) as archive:
