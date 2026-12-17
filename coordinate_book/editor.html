@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>着せ替え素材エディター</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fceef5;color:#634e60;font:16px system-ui,sans-serif}main{max-width:900px;margin:auto;padding:20px}section{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}canvas{width:280px;max-width:100%;height:auto;background:#fff8fb;border:1px solid #e1cbd7;touch-action:none;cursor:move}aside{flex:1;min-width:250px;background:white;padding:20px;border-radius:16px}label{display:block;margin:12px 0}input[type=range]{width:100%}button,select{font:inherit;padding:8px;margin:5px 0}output{float:right}#status{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body><main><h1>着せ替え素材エディター</h1><section><canvas id="view"></canvas><aside>
+<label>素材 <select id="asset"></select></label>
+<label>左右 <output id="ox"></output><input id="x" type="range" step="1"></label>
+<label>上下 <output id="oy"></output><input id="y" type="range" step="1"></label>
+<label>横幅 (%) <output id="ow"></output><input id="w" type="range" min="20" max="200" value="100" step="1"></label>
+<label>縦幅 (%) <output id="oh"></output><input id="h" type="range" min="20" max="200" value="100" step="1"></label>
+<label><input id="lock" type="checkbox" checked> 縦横比を固定</label>
+<label><input id="skirt" type="checkbox" checked> スカートを表示</label>
+<button id="reset" disabled>位置をリセット</button> <button id="save" disabled>透過PNGを保存</button>
+<p id="status" role="status"></p></aside></section></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const view=$("view"), ctx=view.getContext("2d");
+let base,bottom,garment,origin,ready=false,drag=null;
+const load=src=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("画像を読み込めません: "+src));im.src=src;});
+function fail(e){ready=false; $("save").disabled=true;$("reset").disabled=true;$("status").textContent=e.stack||String(e);console.error(e);}
+function bounds(im){const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext("2d");g.drawImage(im,0,0);const a=g.getImageData(0,0,c.width,c.height).data;let l=c.width,t=c.height,r=-1,b=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(a[(y*c.width+x)*4+3]>0){l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x);b=Math.max(b,y);}if(r<0)throw Error("素材が空です");return {x:l,y:t,w:r-l+1,h:b-t+1};}
+function rect(){return {x:+$("x").value,y:+$("y").value,w:origin.w*+$("w").value/100,h:origin.h*+$("h").value/100};}
+function drawLayer(g){const r=rect();g.drawImage(garment,origin.x,origin.y,origin.w,origin.h,r.x,r.y,r.w,r.h);}
+function draw(){if(!ready)return;ctx.clearRect(0,0,view.width,view.height);ctx.drawImage(base,0,0);if($("skirt").checked)ctx.drawImage(bottom,0,0,view.width,bottom.naturalHeight*view.width/bottom.naturalWidth);drawLayer(ctx);for(const k of ["x","y","w","h"])$("o"+k).value=$(k).value;}
+function reset(){for(const k of ["x","y"])$(k).value=origin[k];$("w").value=$("h").value=100;draw();}
+async function selectAsset(){ready=false;$("save").disabled=true;$("reset").disabled=true;$("asset").disabled=true;try{garment=await load("prepared_tops/"+$("asset").value);if(garment.naturalWidth!==view.width||garment.naturalHeight!==view.height)throw Error("素材と素体のキャンバスサイズが異なります");origin=bounds(garment);ready=true;reset();$("save").disabled=false;$("reset").disabled=false;$("status").textContent="服をドラッグ、またはスライダーで調整してください。";}finally{$("asset").disabled=false;}}
+for(let n=2;n<=10;n++){const o=document.createElement("option");o.value=o.textContent="top_"+String(n).padStart(3,"0")+".png";$("asset").append(o);}
+$("asset").onchange=()=>selectAsset().catch(fail);
+for(const k of ["x","y","w","h"])$(k).oninput=()=>{if($("lock").checked&&["w","h"].includes(k))$(k==="w"?"h":"w").value=$(k).value;draw();};
+$("skirt").onchange=draw;$("reset").onclick=reset;
+view.onpointerdown=e=>{if(!ready)return;const r=rect(),b=view.getBoundingClientRect(),x=(e.clientX-b.left)*view.width/b.width,y=(e.clientY-b.top)*view.height/b.height;if(x<r.x||x>r.x+r.w||y<r.y||y>r.y+r.h)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,ox:r.x,oy:r.y};view.setPointerCapture(e.pointerId);};
+view.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;const b=view.getBoundingClientRect();$("x").value=Math.round(drag.ox+(e.clientX-drag.x)*view.width/b.width);$("y").value=Math.round(drag.oy+(e.clientY-drag.y)*view.height/b.height);draw();};
+view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>{drag=null;};
+$("save").onclick=()=>{try{if(!ready)throw Error("素材未読込");const r=rect();if(r.x<0||r.y<0||r.x+r.w>view.width||r.y+r.h>view.height)throw Error("服がキャンバス外にはみ出しています");const c=document.createElement("canvas");c.width=view.width;c.height=view.height;drawLayer(c.getContext("2d"));c.toBlob(blob=>{if(!blob){fail(Error("PNG生成失敗"));return;}const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=$("asset").value;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$("status").textContent="PNGを出力しました。保存先を確認してください。";},"image/png");}catch(e){$("status").textContent=String(e);console.error(e);}};
+(async()=>{base=await load("coordinate_model.png");bottom=await load("bottom_001.png");view.width=base.naturalWidth;view.height=base.naturalHeight;for(const [k,n] of [["x",view.width],["y",view.height]]){$(k).min=-n;$(k).max=n;}await selectAsset();})().catch(fail);
+</script></body></html>
