@@ -10,7 +10,7 @@
 <label>縦幅 (%) <output id="oh"></output><input id="h" type="range" min="20" max="200" value="100" step="1"></label>
 <label><input id="lock" type="checkbox" checked> 縦横比を固定</label>
 <label><input id="skirt" type="checkbox" checked> スカートを表示</label>
-<button id="reset" disabled>位置をリセット</button> <button id="save" disabled>透過PNGを保存</button>
+<button id="reset" disabled>位置をリセット</button> <button id="save" disabled>透過PNGを保存</button> <button id="batch" disabled>全9着をZIP保存</button>
 <p id="status" role="status"></p></aside></section></main>
 <script>
 "use strict";
@@ -18,14 +18,14 @@ const $=id=>document.getElementById(id);
 const view=$("view"), ctx=view.getContext("2d");
 let base,bottom,garment,origin,ready=false,drag=null;
 const load=src=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("画像を読み込めません: "+src));im.src=src;});
-function fail(e){ready=false; $("save").disabled=true;$("reset").disabled=true;$("status").textContent=e.stack||String(e);console.error(e);}
+function fail(e){ready=false;$("batch").disabled=true; $("save").disabled=true;$("reset").disabled=true;$("status").textContent=e.stack||String(e);console.error(e);}
 function bounds(im){const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext("2d");g.drawImage(im,0,0);const a=g.getImageData(0,0,c.width,c.height).data;let l=c.width,t=c.height,r=-1,b=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(a[(y*c.width+x)*4+3]>0){l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x);b=Math.max(b,y);}if(r<0)throw Error("素材が空です");return {x:l,y:t,w:r-l+1,h:b-t+1};}
 function rect(){return {x:+$("x").value,y:+$("y").value,w:origin.w*+$("w").value/100,h:origin.h*+$("h").value/100};}
 function drawLayer(g){const r=rect();g.drawImage(garment,origin.x,origin.y,origin.w,origin.h,r.x,r.y,r.w,r.h);}
 function draw(){if(!ready)return;ctx.clearRect(0,0,view.width,view.height);ctx.drawImage(base,0,0);if($("skirt").checked)ctx.drawImage(bottom,0,0,view.width,bottom.naturalHeight*view.width/bottom.naturalWidth);drawLayer(ctx);for(const k of ["x","y","w","h"])$("o"+k).value=$(k).value;}
 const DEFAULT_ALIGNMENT = Object.freeze({x:16,y:205,w:100,h:100});
 function reset(){for(const k of ["x","y","w","h"])$(k).value=DEFAULT_ALIGNMENT[k];draw();}
-async function selectAsset(){ready=false;$("save").disabled=true;$("reset").disabled=true;$("asset").disabled=true;try{garment=await load("prepared_tops/"+$("asset").value);if(garment.naturalWidth!==view.width||garment.naturalHeight!==view.height)throw Error("素材と素体のキャンバスサイズが異なります");origin=bounds(garment);ready=true;reset();$("save").disabled=false;$("reset").disabled=false;$("status").textContent="服をドラッグ、またはスライダーで調整してください。";}finally{$("asset").disabled=false;}}
+async function selectAsset(){ready=false;$("save").disabled=true;$("reset").disabled=true;$("asset").disabled=true;try{garment=await load("prepared_tops/"+$("asset").value);if(garment.naturalWidth!==view.width||garment.naturalHeight!==view.height)throw Error("素材と素体のキャンバスサイズが異なります");origin=bounds(garment);ready=true;reset();$("save").disabled=false;$("reset").disabled=false;$("batch").disabled=false;$("status").textContent="服をドラッグ、またはスライダーで調整してください。";}finally{$("asset").disabled=false;}}
 for(let n=2;n<=10;n++){const o=document.createElement("option");o.value=o.textContent="top_"+String(n).padStart(3,"0")+".png";$("asset").append(o);}
 $("asset").onchange=()=>selectAsset().catch(fail);
 for(const k of ["x","y","w","h"])$(k).oninput=()=>{if($("lock").checked&&["w","h"].includes(k))$(k==="w"?"h":"w").value=$(k).value;draw();};
@@ -35,4 +35,42 @@ view.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;const b=view.getBo
 view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>{drag=null;};
 $("save").onclick=()=>{try{if(!ready)throw Error("素材未読込");const r=rect();if(r.x<0||r.y<0||r.x+r.w>view.width||r.y+r.h>view.height)throw Error("服がキャンバス外にはみ出しています");const c=document.createElement("canvas");c.width=view.width;c.height=view.height;drawLayer(c.getContext("2d"));c.toBlob(blob=>{if(!blob){fail(Error("PNG生成失敗"));return;}const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=$("asset").value;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$("status").textContent="PNGを出力しました。保存先を確認してください。";},"image/png");}catch(e){$("status").textContent=String(e);console.error(e);}};
 (async()=>{base=await load("coordinate_model.png");bottom=await load("bottom_001.png");view.width=base.naturalWidth;view.height=base.naturalHeight;for(const [k,n] of [["x",view.width],["y",view.height]]){$(k).min=-n;$(k).max=n;}await selectAsset();})().catch(fail);
+
+// Store-only ZIP (PNG is already compressed), no external dependencies.
+function zipStore(files){
+ const parts=[], central=[];let offset=0,cs=0;
+ const crc32=bytes=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;};
+ for(const {name,bytes} of files){
+  const n=new TextEncoder().encode(name),crc=crc32(bytes);
+  const h=new Uint8Array(30+n.length),v=new DataView(h.buffer);
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(12,33,true);v.setUint32(14,crc,true);v.setUint32(18,bytes.length,true);v.setUint32(22,bytes.length,true);v.setUint16(26,n.length,true);h.set(n,30);
+  const d=new Uint8Array(46+n.length),q=new DataView(d.buffer);
+  q.setUint32(0,0x02014b50,true);q.setUint16(4,20,true);q.setUint16(6,20,true);q.setUint16(14,33,true);q.setUint32(16,crc,true);q.setUint32(20,bytes.length,true);q.setUint32(24,bytes.length,true);q.setUint16(28,n.length,true);q.setUint32(42,offset,true);d.set(n,46);
+  parts.push(h,bytes);central.push(d);offset+=h.length+bytes.length;cs+=d.length;
+ }
+ const e=new Uint8Array(22),v=new DataView(e.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,cs,true);v.setUint32(16,offset,true);
+ return new Blob([...parts,...central,e],{type:"application/zip"});
+}
+$("batch").onclick=async()=>{
+ if(!ready)return;
+ $("batch").disabled=true;$("asset").disabled=true;
+ try{
+  const files=[],d=DEFAULT_ALIGNMENT;
+  for(let n=2;n<=10;n++){
+   const name="top_"+String(n).padStart(3,"0")+".png";
+   $("status").textContent="加工中: "+name;
+   const im=await load("prepared_tops/"+name);
+   if(im.naturalWidth!==view.width||im.naturalHeight!==view.height)throw Error(name+": canvas size mismatch");
+   const b=bounds(im),w=b.w*d.w/100,h=b.h*d.h/100;
+   if(d.x<0||d.y<0||d.x+w>view.width||d.y+h>view.height)throw Error(name+": canvas overflow");
+   const c=document.createElement("canvas");c.width=view.width;c.height=view.height;
+   c.getContext("2d").drawImage(im,b.x,b.y,b.w,b.h,d.x,d.y,w,h);
+   const blob=await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error(name+": PNG encoding failed")),"image/png"));
+   files.push({name,bytes:new Uint8Array(await blob.arrayBuffer())});
+  }
+  const url=URL.createObjectURL(zipStore(files)),a=document.createElement("a");a.href=url;a.download="aligned_tops.zip";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  $("status").textContent="9着のZIPを出力しました。保存先を確認してください。";
+ }catch(e){$("status").textContent=e.stack||String(e);console.error(e);}
+ finally{$("batch").disabled=!ready;$("asset").disabled=false;}
+};
 </script></body></html>
