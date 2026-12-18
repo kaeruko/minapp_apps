@@ -493,9 +493,9 @@
     <section class="panel stage" aria-label="コーディネートプレビュー">
       <div class="hanger" aria-hidden="true"></div>
       <div class="avatar" aria-hidden="true">
-        <img src="coordinate_model.png" alt="">
-        <img src="bottom_001.png" alt="">
-        <img id="top-piece" src="top_001.png" alt="">
+        <img src="coordinate_model.webp" alt="">
+        <img src="bottom_001.webp" alt="">
+        <img id="top-piece" src="top_001.webp" alt="">
       </div>
       <div id="look-caption" class="look-caption"></div>
     </section>
@@ -579,9 +579,9 @@
 
     WARDROBE.top.push(...Array.from({length:10}, (_,i) => {
       const id = 'top_' + String(i+1).padStart(3,'0');
-      return {id, label:'トップス '+(i+1), image:id+'.png'};
+      return {id, label:'トップス '+(i+1), image:id+'.webp'};
     }));
-    WARDROBE.bottom.push({id:'bottom_001',label:'ピンクチェックスカート',image:'bottom_001.png'});
+    WARDROBE.bottom.push({id:'bottom_001',label:'ピンクチェックスカート',image:'bottom_001.webp'});
     function activeItems(category) { return WARDROBE[category].filter(item => item.image); }
 
     const tabs = document.getElementById('tabs');
